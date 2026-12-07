@@ -46,12 +46,17 @@ class LoginController extends OmekaLoginController
             $data = $this->getRequest()->getPost();
             $form->setData($data);
             if ($form->isValid()) {
-                // Create a new session, avoiding the warning in case of error.
-                // Avoid warning: session_regenerate_id(): Session object destruction
-                // failed when session save handler has issues.
-                // See /vendor/laminas/laminas-session/src/SessionManager.php on line 337.
+                // Create a new session, then remove the old one: a session
+                // never saved (no cookie) cannot be destroyed by the database
+                // save handler of Omeka, so php would close the new session
+                // without saving it.
                 $sessionManager = Container::getDefaultManager();
-                @$sessionManager->regenerateId();
+                $oldSessionId = session_id();
+                @$sessionManager->regenerateId(false);
+                $saveHandler = $sessionManager->getSaveHandler();
+                if ($saveHandler && $oldSessionId && $oldSessionId !== session_id()) {
+                    $saveHandler->destroy($oldSessionId);
+                }
                 $validatedData = $form->getData();
                 $adapter = $this->auth->getAdapter();
                 $adapter->setIdentity($validatedData['email']);
