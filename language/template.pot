@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-09 00:00+0000\n"
+"POT-Creation-Date: 2026-12-07 00:00+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -88,15 +88,15 @@ msgid ""
 "or lock out by ip. Check that each one is a reverse proxy of the server: %s."
 msgstr ""
 
-#: Module.php:130
+#: Module.php:139
 msgid "Cleared current lockouts."
 msgstr ""
 
-#: Module.php:134
+#: Module.php:143
 msgid "Reset lockout count."
 msgstr ""
 
-#: Module.php:138
+#: Module.php:147
 msgid "Cleared IP log."
 msgstr ""
 
@@ -157,105 +157,105 @@ msgstr ""
 msgid "Email to admin after attempts"
 msgstr ""
 
-#: src/Controller/LoginController.php:295
+#: src/Stdlib/Lockout.php:141
+msgid "Error: Too many failed login attempts."
+msgstr ""
+
+#: src/Stdlib/Lockout.php:145
+msgid "Please try again later."
+msgstr ""
+
+#: src/Stdlib/Lockout.php:151
+#, php-format
+msgid "Please try again in %d hour."
+msgstr ""
+
+#: src/Stdlib/Lockout.php:152
+#, php-format
+msgid "Please try again in %d hours."
+msgstr ""
+
+#: src/Stdlib/Lockout.php:155
+#, php-format
+msgid "Please try again in %d minute."
+msgstr ""
+
+#: src/Stdlib/Lockout.php:156
+#, php-format
+msgid "Please try again in %d minutes."
+msgstr ""
+
+#: src/Stdlib/Lockout.php:267
 msgid ""
 "Lockout: ip {ip}, user \"{user}\", retries {retries}, whitelisted "
 "{whitelisted}"
 msgstr ""
 
-#: src/Controller/LoginController.php:470
+#: src/Stdlib/Lockout.php:372
 #, php-format
 msgid "%d attempt remaining."
 msgstr ""
 
-#: src/Controller/LoginController.php:471
+#: src/Stdlib/Lockout.php:373
 #, php-format
 msgid "%d attempts remaining."
 msgstr ""
 
-#: src/Controller/LoginController.php:488
-msgid "Error: Too many failed login attempts."
-msgstr ""
-
-#: src/Controller/LoginController.php:493
-msgid "Please try again later."
-msgstr ""
-
-#: src/Controller/LoginController.php:499
-#, php-format
-msgid "Please try again in %d hour."
-msgstr ""
-
-#: src/Controller/LoginController.php:500
-#, php-format
-msgid "Please try again in %d hours."
-msgstr ""
-
-#: src/Controller/LoginController.php:503
-#, php-format
-msgid "Please try again in %d minute."
-msgstr ""
-
-#: src/Controller/LoginController.php:504
-#, php-format
-msgid "Please try again in %d minutes."
-msgstr ""
-
-#: src/Controller/LoginController.php:628
+#: src/Stdlib/Lockout.php:448
 #, php-format
 msgid "%d hour"
 msgstr ""
 
-#: src/Controller/LoginController.php:629
+#: src/Stdlib/Lockout.php:449
 #, php-format
 msgid "%d hours"
 msgstr ""
 
-#: src/Controller/LoginController.php:637
+#: src/Stdlib/Lockout.php:455
 #, php-format
 msgid "%d minute"
 msgstr ""
 
-#: src/Controller/LoginController.php:638
+#: src/Stdlib/Lockout.php:456
 #, php-format
 msgid "%d minutes"
 msgstr ""
 
-#: src/Controller/LoginController.php:646
+#: src/Stdlib/Lockout.php:464
 #, php-format
 msgid "Server (%s)"
 msgstr ""
 
-#: src/Controller/LoginController.php:652
+#: src/Stdlib/Lockout.php:470
 #, php-format
 msgid "[%s] Failed login attempts from whitelisted IP."
 msgstr ""
 
-#: src/Controller/LoginController.php:654
+#: src/Stdlib/Lockout.php:471
 #, php-format
 msgid "[%s] Too many failed login attempts."
 msgstr ""
 
-#: src/Controller/LoginController.php:657
+#: src/Stdlib/Lockout.php:473
 #, php-format
 msgid "%d failed login attempts (%d lockout(s)) from IP: %s."
 msgstr ""
 
-#: src/Controller/LoginController.php:660
+#: src/Stdlib/Lockout.php:476
 #, php-format
 msgid "Last user attempted: %s."
 msgstr ""
 
-#: src/Controller/LoginController.php:664
+#: src/Stdlib/Lockout.php:480
 msgid "IP was not blocked because of whitelist."
 msgstr ""
 
-#: src/Controller/LoginController.php:666
+#: src/Stdlib/Lockout.php:481
 #, php-format
 msgid "IP was blocked for %s."
 msgstr ""
 
-#: src/Controller/LoginController.php:678
+#: src/Stdlib/Lockout.php:485
 msgid ""
 "Lockout notification email not sent: the module Common is not available."
 msgstr ""

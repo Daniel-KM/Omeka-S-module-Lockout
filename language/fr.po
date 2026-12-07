@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Omeka-S-module-Lockout\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-09 00:00+0000\n"
-"PO-Revision-Date: 2026-11-09 00:00+0000\n"
+"POT-Creation-Date: 2026-12-07 00:00+0000\n"
+"PO-Revision-Date: 2026-12-07 00:00+0000\n"
 "Last-Translator: Daniel Berthereau <Daniel.fr@Berthereau.net>\n"
 "Language-Team: \n"
 "Language: fr_FR\n"
@@ -55,10 +55,10 @@ msgstr "Votre adresse IP vue par le module : %s."
 #: view/lockout/module/config-form.phtml:77
 #, php-format
 msgid ""
-"The request comes with proxy headers from %s, that is not a trusted proxy, so "
-"the headers are ignored and all visitors share the ip of the proxy. If it is "
-"the reverse proxy of the server, add it to the trusted reverse proxies of the "
-"main settings (section Security)."
+"The request comes with proxy headers from %s, that is not a trusted proxy, "
+"so the headers are ignored and all visitors share the ip of the proxy. If it "
+"is the reverse proxy of the server, add it to the trusted reverse proxies of "
+"the main settings (section Security)."
 msgstr ""
 "La requête contient des en-têtes de proxy provenant de %s, qui n’est pas un "
 "proxy de confiance : ces en-têtes sont donc ignorés et tous les visiteurs "
@@ -98,15 +98,15 @@ msgstr ""
 "compris ceux qui accordent des droits ou bloquent par adresse IP. Vérifiez "
 "que chacun est bien un proxy inverse du serveur : %s."
 
-#: Module.php:130
+#: Module.php:139
 msgid "Cleared current lockouts."
 msgstr "Blocages actuels effacés."
 
-#: Module.php:134
+#: Module.php:143
 msgid "Reset lockout count."
 msgstr "Le nombre de blocages a été réinitialisé."
 
-#: Module.php:138
+#: Module.php:147
 msgid "Cleared IP log."
 msgstr "Journal d’IP effacé."
 
@@ -168,7 +168,35 @@ msgstr "Enregistrer l’adresse IP"
 msgid "Email to admin after attempts"
 msgstr "Envoyer un mail à l’administrateur après des essais"
 
-#: src/Controller/LoginController.php:295
+#: src/Stdlib/Lockout.php:141
+msgid "Error: Too many failed login attempts."
+msgstr "Erreur : trop de tentatives de connexion ont échoué."
+
+#: src/Stdlib/Lockout.php:145
+msgid "Please try again later."
+msgstr "Merci de retenter de vous connecter plus tard."
+
+#: src/Stdlib/Lockout.php:151
+#, php-format
+msgid "Please try again in %d hour."
+msgstr "Merci de réessayer dans %d heure."
+
+#: src/Stdlib/Lockout.php:152
+#, php-format
+msgid "Please try again in %d hours."
+msgstr "Merci de réessayer dans %d heures."
+
+#: src/Stdlib/Lockout.php:155
+#, php-format
+msgid "Please try again in %d minute."
+msgstr "Merci de réessayer dans %d minute."
+
+#: src/Stdlib/Lockout.php:156
+#, php-format
+msgid "Please try again in %d minutes."
+msgstr "Merci de réessayer dans %d minutes."
+
+#: src/Stdlib/Lockout.php:267
 msgid ""
 "Lockout: ip {ip}, user \"{user}\", retries {retries}, whitelisted "
 "{whitelisted}"
@@ -176,101 +204,74 @@ msgstr ""
 "Lockout : ip {ip}, utilisateur « {user} », tentatives {retries}, liste "
 "blanche {whitelisted}"
 
-#: src/Controller/LoginController.php:470
+#: src/Stdlib/Lockout.php:372
 #, php-format
 msgid "%d attempt remaining."
 msgstr "%d essai restant."
 
-#: src/Controller/LoginController.php:471
+#: src/Stdlib/Lockout.php:373
 #, php-format
 msgid "%d attempts remaining."
 msgstr "%d essais restants."
 
-#: src/Controller/LoginController.php:488
-msgid "Error: Too many failed login attempts."
-msgstr "Erreur : trop de tentatives de connexion ont échoué."
-
-#: src/Controller/LoginController.php:493
-msgid "Please try again later."
-msgstr "Merci de retenter de vous connecter plus tard."
-
-#: src/Controller/LoginController.php:499
-#, php-format
-msgid "Please try again in %d hour."
-msgstr "Merci de réessayer dans %d heure."
-
-#: src/Controller/LoginController.php:500
-#, php-format
-msgid "Please try again in %d hours."
-msgstr "Merci de réessayer dans %d heures."
-
-#: src/Controller/LoginController.php:503
-#, php-format
-msgid "Please try again in %d minute."
-msgstr "Merci de réessayer dans %d minute."
-
-#: src/Controller/LoginController.php:504
-#, php-format
-msgid "Please try again in %d minutes."
-msgstr "Merci de réessayer dans %d minutes."
-
-#: src/Controller/LoginController.php:628
+#: src/Stdlib/Lockout.php:448
 #, php-format
 msgid "%d hour"
 msgstr "%d heure"
 
-#: src/Controller/LoginController.php:629
+#: src/Stdlib/Lockout.php:449
 #, php-format
 msgid "%d hours"
 msgstr "%d heures"
 
-#: src/Controller/LoginController.php:637
+#: src/Stdlib/Lockout.php:455
 #, php-format
 msgid "%d minute"
 msgstr "%d minute"
 
-#: src/Controller/LoginController.php:638
+#: src/Stdlib/Lockout.php:456
 #, php-format
 msgid "%d minutes"
 msgstr "%d minutes"
 
-#: src/Controller/LoginController.php:646
+#: src/Stdlib/Lockout.php:464
 #, php-format
 msgid "Server (%s)"
 msgstr "Serveur (%s)"
 
-#: src/Controller/LoginController.php:652
+#: src/Stdlib/Lockout.php:470
 #, php-format
 msgid "[%s] Failed login attempts from whitelisted IP."
 msgstr "[%s] Trop de tentatives de connexions ont échouées."
 
-#: src/Controller/LoginController.php:654
+#: src/Stdlib/Lockout.php:471
 #, php-format
 msgid "[%s] Too many failed login attempts."
 msgstr "[%s] Trop de tentatives de connexions ont échouées."
 
-#: src/Controller/LoginController.php:657
+#: src/Stdlib/Lockout.php:473
 #, php-format
 msgid "%d failed login attempts (%d lockout(s)) from IP: %s."
 msgstr ""
 "%d tentatives d’accès ont échoué (%d bloqué(s)) depuis l’adresse IP : %s."
 
-#: src/Controller/LoginController.php:660
+#: src/Stdlib/Lockout.php:476
 #, php-format
 msgid "Last user attempted: %s."
 msgstr "Dernière tentative de l’utilisateur : %s."
 
-#: src/Controller/LoginController.php:664
+#: src/Stdlib/Lockout.php:480
 msgid "IP was not blocked because of whitelist."
 msgstr "L’ip n’a pas été bloquée car elle se trouve sur une liste blanche."
 
-#: src/Controller/LoginController.php:666
+#: src/Stdlib/Lockout.php:481
 #, php-format
 msgid "IP was blocked for %s."
 msgstr "L’adresse IP a été bloquée pour %s."
 
-#: src/Controller/LoginController.php:678
-msgid "Lockout notification email not sent: the module Common is not available."
+#: src/Stdlib/Lockout.php:485
+msgid ""
+"Lockout notification email not sent: the module Common is not available."
 msgstr ""
 "Courriel de notification de Lockout non envoyé : le module Common n’est pas "
 "disponible."
