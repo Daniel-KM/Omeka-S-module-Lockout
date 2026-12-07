@@ -70,13 +70,19 @@ class Module extends AbstractModule
         $services = $this->getServiceLocator();
         $translator = $services->get('MvcTranslator');
 
-        if (!method_exists($this, 'checkModuleActiveVersion') || !$this->checkModuleActiveVersion('Common', '3.4.96')) {
+        if (!method_exists($this, 'checkModuleActiveVersion') || !$this->checkModuleActiveVersion('Common', '3.4.97')) {
             $message = new \Omeka\Stdlib\Message(
                 $translator->translate('The module %1$s should be upgraded to version %2$s or later.'), // @translate
-                'Common', '3.4.96'
+                'Common', '3.4.97'
             );
             throw new \Omeka\Module\Exception\ModuleCannotInstallException((string) $message);
         }
+    }
+
+    protected function postInstall(): void
+    {
+        $this->postInstallAuto();
+        \Common\Stdlib\TrustedProxies::autoDetect($this->getServiceLocator());
     }
 
     /**
@@ -123,7 +129,10 @@ class Module extends AbstractModule
             return false;
         }
 
-        $settings = $this->getServiceLocator()->get('Omeka\Settings');
+        $services = $this->getServiceLocator();
+        \Common\Stdlib\TrustedProxies::autoDetect($services);
+
+        $settings = $services->get('Omeka\Settings');
         $post = $controller->getRequest()->getPost();
         if (!empty($post['lockout_clear_current_lockouts'])) {
             $settings->set('lockout_lockouts', []);

@@ -14,10 +14,10 @@ $settings = $services->get('Omeka\Settings');
 $messenger = $services->get('ControllerPluginManager')->get('messenger');
 $translator = $services->get('MvcTranslator');
 
-if (!method_exists($this, 'checkModuleActiveVersion') || !$this->checkModuleActiveVersion('Common', '3.4.96')) {
+if (!method_exists($this, 'checkModuleActiveVersion') || !$this->checkModuleActiveVersion('Common', '3.4.97')) {
     $message = new \Omeka\Stdlib\Message(
         $translator->translate('The module %1$s should be upgraded to version %2$s or later.'), // @translate
-        'Common', '3.4.96'
+        'Common', '3.4.97'
     );
     $messenger->addError($message);
     throw new \Omeka\Module\Exception\ModuleCannotInstallException((string) $translator->translate('Missing requirement. Unable to upgrade.')); // @translate
@@ -68,3 +68,7 @@ if ($moduleTrustedProxies !== null) {
         ));
     }
 }
+
+// Without a list, the lockout ignores the proxy headers and sees the proxy for
+// all visitors.
+\Common\Stdlib\TrustedProxies::autoDetect($services);
