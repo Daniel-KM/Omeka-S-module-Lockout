@@ -6,20 +6,21 @@ use Doctrine\ORM\EntityManager;
 use Laminas\Authentication\AuthenticationService;
 use Laminas\Session\Container;
 use Laminas\View\Model\ViewModel;
+use Lockout\Stdlib\Lockout;
 use Omeka\Controller\LoginController as OmekaLoginController;
 use Omeka\Form\LoginForm;
 
 class LoginController extends OmekaLoginController
 {
     /**
-     * @var \Omeka\Stdlib\ClientIp|\Common\Stdlib\ClientIp|null
+     * @var Lockout
      */
-    protected $clientIp;
+    protected $lockout;
 
-    public function __construct(EntityManager $entityManager, AuthenticationService $auth, $clientIp)
+    public function __construct(EntityManager $entityManager, AuthenticationService $auth, Lockout $lockout)
     {
         parent::__construct($entityManager, $auth);
-        $this->clientIp = $clientIp;
+        $this->lockout = $lockout;
     }
 
     /**
@@ -36,11 +37,9 @@ class LoginController extends OmekaLoginController
             return $this->redirect()->toRoute('admin');
         }
 
-        $this->cleanupLockout();
-
         $form = $this->getForm(LoginForm::class);
 
-        if ($this->isLockout()) {
+        if ($this->lockout->isLockout()) {
             $this->disableForm($form);
         } elseif ($this->getRequest()->isPost()) {
             $data = $this->getRequest()->getPost();
@@ -67,7 +66,7 @@ class LoginController extends OmekaLoginController
                     $eventManager = $this->getEventManager();
                     $eventManager->trigger('user.login', $this->auth->getIdentity());
                     $session = $sessionManager->getStorage();
-                    $this->resetLockout();
+                    $this->lockout->resetLockout();
                     if ($redirectUrl = $session->offsetGet('redirect_url')) {
                         return $this->redirect()->toUrl($redirectUrl);
                     }
@@ -75,7 +74,7 @@ class LoginController extends OmekaLoginController
                 }
                 $this->messenger()->addError('Email or password is invalid'); // @translate
                 $this->updateLockout((string) ($validatedData['email'] ?? ''));
-                $result = $this->checkLimitLogin();
+                $result = $this->lockout->checkLimitLogin();
                 if ($result === false) {
                     $this->disableForm($form);
                 } elseif ($result !== true) {
@@ -94,9 +93,8 @@ class LoginController extends OmekaLoginController
 
     public function createPasswordAction()
     {
-        $this->cleanupLockout();
-        if ($this->isLockout()) {
-            $this->messenger()->addError($this->errorMsg());
+        if ($this->lockout->isLockout()) {
+            $this->messenger()->addError($this->lockout->errorMsg());
             return $this->redirect()->toRoute('login');
         }
         $result = parent::createPasswordAction();
@@ -108,9 +106,8 @@ class LoginController extends OmekaLoginController
 
     public function forgotPasswordAction()
     {
-        $this->cleanupLockout();
-        if ($this->isLockout()) {
-            $this->messenger()->addError($this->errorMsg());
+        if ($this->lockout->isLockout()) {
+            $this->messenger()->addError($this->lockout->errorMsg());
             return $this->redirect()->toRoute('login');
         }
         $result = parent::forgotPasswordAction();
@@ -120,569 +117,19 @@ class LoginController extends OmekaLoginController
         return $result;
     }
 
-    /**
-     * Clean up old lockouts and retries, and save supplied arrays.
-     *
-     * @param array $retries
-     * @param array $lockouts
-     * @param array $valids
-     */
-    protected function cleanupLockout(?array $retries = null, ?array $lockouts = null, ?array $valids = null): void
-    {
-        /**
-         * @var \Omeka\Mvc\Controller\Plugin\Settings $settings
-         */
-        $settings = $this->settings();
-
-        $now = time();
-        $originalLockouts = $settings->get('lockout_lockouts', []);
-        if ($lockouts === null) {
-            $lockouts = $originalLockouts;
-        }
-
-        // Remove old lockouts.
-        foreach ($lockouts as $ip => $lockout) {
-            if ($lockout <= $now) {
-                unset($lockouts[$ip]);
-            }
-        }
-        if ($lockouts !== $originalLockouts) {
-            $settings->set('lockout_lockouts', $lockouts);
-        }
-
-        // Remove retries that are no longer valid.
-        $originalValids = $settings->get('lockout_valids', []);
-        $originalRetries = $settings->get('lockout_retries', []);
-        if ($valids === null) {
-            $valids = $originalValids;
-        }
-        if ($retries === null) {
-            $retries = $originalRetries;
-        }
-
-        foreach ($valids as $ip => $lockout) {
-            if ($lockout <= $now) {
-                unset($valids[$ip]);
-                unset($retries[$ip]);
-            }
-        }
-
-        // Go through retries directly, if for some reason they've gone out of sync.
-        foreach (array_keys($retries) as $ip) {
-            if (!isset($valids[$ip])) {
-                unset($retries[$ip]);
-            }
-        }
-
-        if ($valids !== $originalValids) {
-            $settings->set('lockout_valids', $valids);
-        }
-        if ($retries !== $originalRetries) {
-            $settings->set('lockout_retries', $retries);
-        }
-    }
-
-    /**
-     * Check if the ip is lockout.
-     *
-     * @return bool
-     */
-    protected function isLockout(): bool
-    {
-        $ip = $this->getAddress();
-        // Whitelisted ips are never locked out (statistics and notifications
-        // are still counted in updateLockout, but the form must stay open).
-        if ($this->isIpWhitelisted($ip)) {
-            return false;
-        }
-
-        // Lockout active?
-        $lockouts = $this->settings()->get('lockout_lockouts', []);
-        return isset($lockouts[$ip]) && time() < $lockouts[$ip];
-    }
-
-    /**
-     * Reset the lockout for an ip (no check is done).
-     *
-     * @param string $ip
-     */
-    protected function resetLockout(): void
-    {
-        $ip = $this->getAddress();
-        $this->withSettingsLock(['lockout_lockouts'], function () use ($ip) {
-            $settings = $this->settings();
-            $lockouts = $settings->get('lockout_lockouts', []);
-            if (!isset($lockouts[$ip])) {
-                return;
-            }
-            unset($lockouts[$ip]);
-            $settings->set('lockout_lockouts', $lockouts);
-        });
-    }
-
-    /**
-     * Update the lockout for an ip when failed attempt.
-     *
-     * It increases the number of retries if needed, reset the valid value.
-     * It sets up lockout if number of retries are above threshold.
-     *
-     * A note on whitelist: retries and statistics are still counted and
-     * notifications done as usual, but no lockout is done.
-     *
-     * Concurrent failed attempts from the same IP can race on the shared
-     * setting rows. The whole read-modify-write is wrapped in a transaction
-     * with row-level locks (SELECT ... FOR UPDATE) on the lockout settings.
-     *
-     * @param string $user
-     */
     protected function updateLockout(string $user): void
     {
-        // Detect whether the update led to an actual lockout so that the
-        // notifications (which may contact a slow SMTP) run outside the
-        // row-level lock.
-        $triggeredLockout = false;
-        $this->withSettingsLock(
-            ['lockout_lockouts', 'lockout_valids', 'lockout_retries', 'lockout_lockouts_total'],
-            function () use ($user, &$triggeredLockout) {
-                $triggeredLockout = $this->doUpdateLockout($user);
-            }
-        );
-        if ($triggeredLockout) {
-            $this->notifyLockout($user);
-        }
-    }
-
-    /**
-     * Returns true when a lockout has just been triggered so the caller can run
-     * notifications outside the shared row lock.
-     */
-    protected function doUpdateLockout(string $user): bool
-    {
-        /**
-         * @var \Omeka\Mvc\Controller\Plugin\Settings $settings
-         */
-        $settings = $this->settings();
-
-        $now = time();
-        $ip = $this->getAddress();
-
-        // If currently locked-out, do not add to retries.
-        $lockouts = $settings->get('lockout_lockouts', []);
-        if (isset($lockouts[$ip]) && $now < $lockouts[$ip]) {
-            return false;
-        }
-
-        // Get the arrays with retries and retries-valid information.
-        $valids = $settings->get('lockout_valids', []);
-        $retries = $settings->get('lockout_retries', []);
-
-        // Check validity and increment retries.
-        if (isset($retries[$ip]) && isset($valids[$ip]) && $now < $valids[$ip]) {
-            ++$retries[$ip];
-        } else {
-            $retries[$ip] = 1;
-        }
-        $valids[$ip] = $now + $this->settingInt('lockout_valid_duration', 43200);
-
-        // Lockout?
-        $allowedRetries = $this->settingInt('lockout_allowed_retries', 4);
-        if ($retries[$ip] % $allowedRetries !== 0) {
-            // Not lockout (yet!). Do housecleaning (which also saves
-            // retry/valid values).
-            $this->cleanupLockout($retries, null, $valids);
-            return false;
-        }
-
-        // Lockout!.
-        $whitelisted = $this->isIpWhitelisted($ip);
-        $retriesLong = $allowedRetries * $this->settingInt('lockout_allowed_lockouts', 4);
-        $this->logger()->notice(
-            'Lockout: ip {ip}, user "{user}", retries {retries}, whitelisted {whitelisted}', // @translate
-            [
-                'ip' => $ip,
-                'user' => mb_substr((string) $user, 0, 190),
-                'retries' => $retries[$ip],
-                'whitelisted' => $whitelisted ? 'yes' : 'no',
-            ]
-        );
-
-        // Note that retries and statistics are still counted and notifications
-        // done as usual for whitelisted ips , but no lockout is done.
-        if ($whitelisted) {
-            if ($retries[$ip] >= $retriesLong) {
-                unset($retries[$ip]);
-                unset($valids[$ip]);
-            }
-        } else {
-            // Setup lockout, reset retries as needed.
-            if ($retries[$ip] >= $retriesLong) {
-                // Long lockout.
-                $lockouts[$ip] = $now + $this->settingInt('lockout_long_duration', 86400);
-                unset($retries[$ip]);
-                unset($valids[$ip]);
-            } else {
-                // Normal lockout.
-                $lockouts[$ip] = $now + $this->settingInt('lockout_lockout_duration', 1200);
-            }
-        }
-
-        // Do housecleaning and save values.
-        $this->cleanupLockout($retries, $lockouts, $valids);
-
-        // Increase statistics. Coerce to int to recover from DB rows that might
-        // have drifted to other scalar types across upgrades.
-        $total = (int) $settings->get('lockout_lockouts_total', 0);
-        $settings->set('lockout_lockouts_total', ++$total);
-
-        return true;
-    }
-
-    /**
-     * Check if IP is whitelisted.
-     *
-     * @param string $ip
-     * @return bool
-     */
-    protected function isIpWhitelisted(?string $ip = null): bool
-    {
-        if ($ip === null) {
-            $ip = $this->getAddress();
-        }
-        return in_array($ip, (array) $this->settings()->get('lockout_whitelist', []), true);
-    }
-
-    /**
-     * Read an integer setting with a strictly positive fallback.
-     *
-     * Lockout durations and counters are used in modulos and as time offsets; a
-     * stored 0/null would silently break the algorithm.
-     */
-    protected function settingInt(string $name, int $default): int
-    {
-        $value = (int) $this->settings()->get($name);
-        return $value > 0 ? $value : $default;
-    }
-
-    /**
-     * Run a callback with row-level locks on the given setting rows.
-     *
-     * Wraps the callback in a Doctrine transaction and acquires row-level locks
-     * on the listed setting rows via SELECT ... FOR UPDATE so two concurrent
-     * failed-login requests cannot race on the shared counters.
-     *
-     * The setting rows must already exist (created at install).
-     */
-    protected function withSettingsLock(array $settingNames, callable $fn): void
-    {
-        $connection = $this->entityManager->getConnection();
-
-        // Ensure every listed row exists so SELECT ... FOR UPDATE actually
-        // locks something even on a fresh install before the first set().
-        $names = array_values(array_unique($settingNames));
-        sort($names);
-        foreach ($names as $name) {
-            // Integer counters need a scalar seed; every other lockout_*
-            // setting is an array. The column is typed json_array.
-            $seed = substr($name, -6) === '_total' ? '0' : '[]';
-            $connection->executeStatement(
-                'INSERT IGNORE INTO setting (id, value) VALUES (?, ?)',
-                [$name, $seed]
-            );
-        }
-
-        $connection->beginTransaction();
-        try {
-            $placeholders = implode(',', array_fill(0, count($names), '?'));
-            $connection->executeQuery(
-                "SELECT id FROM setting WHERE id IN ($placeholders) FOR UPDATE",
-                $names
-            );
-            $fn();
-            $connection->commit();
-        } catch (\Throwable $e) {
-            if ($connection->isTransactionActive()) {
-                $connection->rollBack();
-            }
-            throw $e;
-        }
-    }
-
-    /**
-     * Get the ip of the client, even behind a reverse proxy.
-     *
-     * The ip is used to lock out, so the proxy headers are ignored when no
-     * trusted proxy is set in the main settings.
-     */
-    protected function getAddress(): string
-    {
-        // The service is missing while the module Common is not upgraded.
-        if (!$this->clientIp) {
-            return (string) ($_SERVER['REMOTE_ADDR'] ?? '');
-        }
-        return $this->clientIp->getIp(null, null, true);
-    }
-
-    /**
-     * Return current (error) message to show, if any.
-     *
-     * @return string|bool If string, this is a warning. If true, login is
-     * allowed, else login is forbidden.
-     */
-    protected function checkLimitLogin()
-    {
-        if ($this->isIpWhitelisted()) {
-            return true;
-        }
-
-        if ($this->isLockout()) {
-            return false;
-        }
-
-        return $this->warnRemainingAttempts();
-    }
-
-    /**
-     * Add a warning for the retries remaining.
-     */
-    protected function warnRemainingAttempts(): string
-    {
-        /**
-         * @var \Omeka\Mvc\Controller\Plugin\Settings $settings
-         */
-        $settings = $this->settings();
-
-        $now = time();
-        $ip = $this->getAddress();
-
-        $retries = $settings->get('lockout_retries', []);
-        $valids = $settings->get('lockout_valids', []);
-
-        // No valid retries.
-        if (!isset($retries[$ip]) || !isset($valids[$ip]) || $now > $valids[$ip]) {
-            return '';
-        }
-        $allowedRetries = $this->settingInt('lockout_allowed_retries', 4);
-        // Already been locked out for these retries.
-        if (($retries[$ip] % $allowedRetries) == 0) {
-            return '';
-        }
-
-        $remaining = max(
-            $allowedRetries - ($retries[$ip] % $allowedRetries),
-            0);
-
-        $message = $remaining <= 1
-            ? sprintf('%d attempt remaining.', $remaining) // @translate
-            : sprintf('%d attempts remaining.', $remaining); // @translate
-
-        return $message;
-    }
-
-    /**
-     * Construct informative error message.
-     *
-     * @return string
-     */
-    protected function errorMsg(): string
-    {
-        $now = time();
-        $ip = $this->getAddress();
-        $settings = $this->settings();
-        $lockouts = $settings->get('lockout_lockouts', []);
-
-        $msg = 'Error: Too many failed login attempts.'; // @translate
-        $msg .= ' ';
-
-        // Huh? No timeout active?
-        if (!isset($lockouts[$ip]) || $now >= $lockouts[$ip]) {
-            $msg .= 'Please try again later.'; // @translate
-        } else {
-            $when = ceil(($lockouts[$ip] - $now) / 60);
-            if ($when > 60) {
-                $when = ceil($when / 60);
-                $msg .= $when <= 1
-                    ? sprintf('Please try again in %d hour.', $when) // @translate
-                    : sprintf('Please try again in %d hours.', $when); // @translate
-            } else {
-                $msg .= $when <= 1
-                    ? sprintf('Please try again in %d minute.', $when) // @translate
-                    : sprintf('Please try again in %d minutes.', $when); // @translate
-            }
-        }
-
-        return $msg;
+        $this->lockout->updateLockout($user);
     }
 
     /**
      * Disable the elemens of the login form.
-     *
-     * @param LoginForm $form
      */
     protected function disableForm(LoginForm $form): void
     {
-        $this->messenger()->addError($this->errorMsg());
+        $this->messenger()->addError($this->lockout->errorMsg());
         foreach (['email', 'password', 'submit'] as $element) {
             $form->get($element)->setAttributes(['disabled' => 'disabled']);
         }
-    }
-
-    /**
-     * Handle notification in event of lockout.
-     *
-     * @param string $user
-     */
-    protected function notifyLockout(string $user): void
-    {
-        $args = $this->settings()->get('lockout_lockout_notify', []);
-        if (empty($args)) {
-            return;
-        }
-
-        foreach ($args as $mode) {
-            switch ($mode) {
-                case 'log':
-                    $this->notifyLog($user);
-                    break;
-                case 'email':
-                    $this->notifyEmail($user);
-                    break;
-            }
-        }
-    }
-
-    /**
-     * Logging of lockout.
-     *
-     * @param string $user
-     */
-    protected function notifyLog(string $user): void
-    {
-        /**
-         * @var \Omeka\Mvc\Controller\Plugin\Settings $settings
-         */
-        $settings = $this->settings();
-
-        $ip = $this->getAddress();
-        // Truncate to keep the serialized blob bounded against attacker-fed
-        // identifiers.
-        $user = mb_substr((string) $user, 0, 190);
-
-        $logs = $settings->get('lockout_logs', []);
-        if (!is_array($logs)) {
-            $logs = [];
-        }
-
-        if (isset($logs[$ip][$user])) {
-            ++$logs[$ip][$user];
-        } else {
-            $logs[$ip][$user] = 1;
-        }
-
-        // Bound total memory: keep at most 1000 IPs and 50 distinct users per
-        // IP. Drop the entries with the lowest count first.
-        $maxIps = 1000;
-        $maxUsersPerIp = 50;
-        if (count($logs[$ip]) > $maxUsersPerIp) {
-            asort($logs[$ip]);
-            $logs[$ip] = array_slice($logs[$ip], -$maxUsersPerIp, null, true);
-        }
-        if (count($logs) > $maxIps) {
-            // Drop the oldest IPs (PHP arrays preserve insertion order).
-            $logs = array_slice($logs, -$maxIps, null, true);
-        }
-
-        $settings->set('lockout_logs', $logs);
-    }
-
-    /**
-     * Email notification of lockout to admin.
-     *
-     * @param string $user
-     */
-    protected function notifyEmail(string $user): void
-    {
-        /**
-         * @var \Omeka\Mvc\Controller\Plugin\Settings $settings
-         */
-        $settings = $this->settings();
-
-        $ip = $this->getAddress();
-        $whitelisted = $this->isIpWhitelisted($ip);
-
-        $retries = $settings->get('lockout_retries', []);
-
-        $allowedRetries = $this->settingInt('lockout_allowed_retries', 4);
-        $notifyAfter = $this->settingInt('lockout_notify_email_after', 1);
-
-        // Check if we are at the right number to do notification.
-        if (isset($retries[$ip])
-            && (
-                intdiv($retries[$ip], $allowedRetries) % $notifyAfter
-            ) != 0
-        ) {
-            return;
-        }
-
-        // Format message. First current lockout duration. Longer lockout.
-        if (! isset($retries[$ip])) {
-            $allowedLockouts = $this->settingInt('lockout_allowed_lockouts', 4);
-            $count = $allowedRetries * $allowedLockouts;
-            $lockouts = $allowedLockouts;
-            $time = (int) round($this->settingInt('lockout_long_duration', 86400) / 3600);
-            $when = $time <= 1
-                ? sprintf('%d hour', $time) // @translate
-                : sprintf('%d hours', $time); // @translate
-        }
-        // Normal lockout.
-        else {
-            $count = $retries[$ip];
-            $lockouts = intdiv($count, $allowedRetries);
-            $time = (int) round($this->settingInt('lockout_lockout_duration', 1200) / 60);
-            $when = $time <= 1
-                ? sprintf('%d minute', $time) // @translate
-                : sprintf('%d minutes', $time); // @translate
-        }
-
-        $serverName = $_SERVER['SERVER_NAME'] ?? '';
-        $serverAddr = $_SERVER['SERVER_ADDR'] ?? '';
-        if ($serverName !== '') {
-            $site = $serverName;
-        } elseif ($serverAddr !== '') {
-            $site = sprintf('Server (%s)', $serverAddr); // @translate
-        } else {
-            $site = $this->settings()->get('installation_title')
-                ?: 'Omeka S'; // @translate
-        }
-        if ($whitelisted) {
-            $subject = sprintf('[%s] Failed login attempts from whitelisted IP.', $site); // @translate
-        } else {
-            $subject = sprintf('[%s] Too many failed login attempts.', $site); // @translate
-        }
-
-        $body = sprintf('%d failed login attempts (%d lockout(s)) from IP: %s.', // @translate
-            $count, $lockouts, $ip) . "\r\n\r\n";
-        if (!empty($user)) {
-            $body .= sprintf('Last user attempted: %s.', $user) // @translate
-                . "\r\n\r\n";
-        }
-        if ($whitelisted) {
-            $body .= sprintf('IP was not blocked because of whitelist.'); // @translate
-        } else {
-            $body .= sprintf('IP was blocked for %s.', $when); // @translate
-        }
-
-        // The sender is the no-reply email of the module EasyAdmin, else the
-        // administrator. The spam check is skipped: the body contains the user
-        // name attempted, so an attacker could prevent the notification. A
-        // failure is logged and never breaks the login flow.
-        $adminEmail = $settings->get('administrator_email');
-        $adminName = $settings->get('administrator_name')
-            ?: $settings->get('easyadmin_administrator_name');
-        // The plugin is missing while the module Common is not upgraded.
-        if (!$this->getPluginManager()->has('sendEmail')) {
-            $this->logger()->err('Lockout notification email not sent: the module Common is not available.'); // @translate
-            return;
-        }
-        $this->sendEmail()($body, $subject, [$adminEmail => (string) $adminName], null, null, null, null, false);
     }
 }

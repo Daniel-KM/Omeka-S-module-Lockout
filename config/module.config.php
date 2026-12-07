@@ -13,6 +13,11 @@ return [
             Form\ConfigForm::class => Form\ConfigForm::class,
         ],
     ],
+    'service_manager' => [
+        'factories' => [
+            'Lockout\Lockout' => Service\Stdlib\LockoutFactory::class,
+        ],
+    ],
     'controllers' => [
         'factories' => [
             // Override the standard Omeka login controller.
